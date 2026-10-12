@@ -1,6 +1,6 @@
 # ポーカーハンドレンジ管理アプリ 要件定義書
 
-- バージョン：1.3
+- バージョン：1.4（実装に合わせて更新）
 - 作成日：2026-10-12
 - 対象：個人利用のWebアプリ（スマホ・PC両対応）
 
@@ -125,7 +125,7 @@
 | RFI | Raise（サイズ別）/ All-in / Fold |
 | Limp | Limp(Call) / Raise / All-in / Fold（オープンリンプ。BB以外） |
 | vs Open | Call / Raise（3bet、サイズ別）/ All-in / Fold |
-| vs Limp | Check（BBのみ）/ Raise（アイソレート、サイズ別）/ All-in / Fold |
+| vs Limp | Check（BBのみ）/ Call（BB以外。オーバーリンプ）/ Raise（アイソレート、サイズ別）/ All-in / Fold |
 | vs 3bet | Call / Raise（4bet）/ All-in / Fold |
 | vs 4bet | Call / All-in / Fold |
 | vs All-in | Call / Fold |
@@ -203,7 +203,7 @@ Fold        30%      0%     -30
 | 対応端末 | スマホ（iOS Safari / Android Chrome）、PC（Chrome / Safari / Edge 最新版） |
 | レスポンシブ | スマホ縦画面（幅375px程度）でも13×13グリッドを操作できるサイズにする |
 | 性能 | レンジ表示・切り替えは体感1秒以内（DBのコールドスタート時を除く） |
-| セキュリティ | HTTPS通信、パスワードのハッシュ化、ユーザー間のデータ分離、CSRF対策、httpOnly / Secure / SameSite=Lax Cookie。Server ActionsはNext.js標準のOrigin検証を使い、Route Handlersの更新系（POST等）は自前でOrigin/Hostを検証する。エクスポートは認証必須の読み取り専用GETとする |
+| セキュリティ | HTTPS通信、パスワードのハッシュ化、ユーザー間のデータ分離、CSRF対策、httpOnly / Secure / SameSite=Lax Cookie。すべての更新・エクスポートはServer Actionsで行い、Next.js標準のOrigin検証に加えてSameSite=Lax Cookieで守る（Route Handlersは使用しない）。全レスポンスに `X-Content-Type-Options: nosniff` / `X-Frame-Options: DENY` / `Referrer-Policy: same-origin` を付ける |
 | 公開範囲 | 検索エンジン非公開（`noindex`、robots.txtで全拒否）。ログイン前はレンジを一切表示しない |
 | 可用性 | 個人利用のため厳密なSLAは設けない |
 | 運用コスト | 無料枠内で運用する |
@@ -218,7 +218,7 @@ Fold        30%      0%     -30
 | テーマ | ダークモードを基本とする |
 | 配色 | 独自のカラーパレットを定義する。アクションごとに識別しやすい色を割り当て、色だけに頼らず凡例・数値も併記する |
 | 操作性 | スマホでは片手でタップしやすいサイズ。PCではドラッグ塗り・キーボードショートカットに対応 |
-| ショートカット（PC・編集画面） | 1〜9：ブラシのアクション選択 / Ctrl(Cmd)+Z：Undo / Ctrl(Cmd)+Shift+Z または Ctrl+Y：Redo / Ctrl(Cmd)+S：保存 / Esc：選択解除 |
+| ショートカット（PC・編集画面） | 1〜9：ブラシのアクション選択（Fold以外を順に）/ 0：Fold（消しゴム）/ Ctrl(Cmd)+Z：Undo / Ctrl(Cmd)+Shift+Z または Ctrl+Y：Redo / Ctrl(Cmd)+S：保存 / Esc：選択解除 |
 
 ## 6. 利用上の制約（外部サービス規約への配慮）
 
@@ -229,7 +229,7 @@ Fold        30%      0%     -30
 | C-01 | 個人利用に限定する。収益化・商用利用（有料化・広告・他人への提供）はしない |
 | C-02 | 外部サービスからのレンジ取得は手動入力のみ。スクレイピングや自動取得の機能は実装しない |
 | C-03 | レンジの公開URL・共有機能は実装しない |
-| C-04 | 書き写したレンジデータをリポジトリ（シードデータ等）に含めない。開発・テスト用のデータは、外部ツールの値を参照せずルールで機械的に生成した架空のレンジ（例：ペアは一定以上をRaise、など）とし、サンプルであることが分かる名前を付ける |
+| C-04 | 書き写したレンジデータをリポジトリ（シードデータ等）に含めない。開発・テスト用のデータは、外部ツールの値を参照せずルールで機械的に生成した架空のレンジ（例：ペアは一定以上をRaise、など）とし。E2E・自動テストは、実行のたびに自分でデータを作って片付ける（リポジトリにレンジのデータファイルを置かない） |
 | C-05 | ポーカーのプレイ中には使用しない |
 
 ## 7. 技術スタック
@@ -238,7 +238,7 @@ Fold        30%      0%     -30
 |---|---|---|
 | 言語 | TypeScript | フロント・サーバーを1言語で統一 |
 | フレームワーク | Next.js（App Router） | フロントとサーバー処理を1つのプロジェクトで完結でき、Vercelと相性が良い |
-| サーバー処理 | Server Actions / Route Handlers | 別途APIサーバーを立てない |
+| サーバー処理 | Server Actions（Route Handlers は使用しない） | 別途APIサーバーを立てない。エクスポートも更新（最終エクスポート日の記録）を伴うため Server Action で行う |
 | スタイリング | Tailwind CSS | 独自デザインを組みやすい |
 | UI部品 | Radix UI（ヘッドレス） | 見た目を持たない部品なので独自デザインを当てられる |
 | 状態管理 | Zustand | レンジ編集中の状態・Undo / Redo の管理 |
@@ -277,6 +277,7 @@ User
 - id
 - username        (unique)
 - password_hash
+- last_exported_at (nullable。最終エクスポート日時。F-62)
 - created_at
 
 Session
@@ -302,6 +303,7 @@ Situation
 - callers         ({position, facing} の配列。facing は limp | open | 3bet | 4bet | allin。既定は空＝ヘッズアップ。rfi・limp では空)
 - stack_bb        (number)
 - ante            (boolean)
+- unique_key      (重複判定用の正規化キー。下記の unique 条件を文字列にしたもの)
 - created_at / updated_at
 
 Action
@@ -325,7 +327,9 @@ RangeCell
 - frequency       (0〜1000。0.1%単位の整数で保持。合計は1000)
 ```
 
-- Situation は (user_id, game_type, table_size, position, scenario, villain_position, callers（アクション順にソートして保存）, stack_bb, ante) で unique
+- Situation は (user_id, game_type, table_size, position, scenario, villain_position, callers（アクション順にソートして保存）, stack_bb, ante) で unique。villain_position が null の場合や callers（JSON）を DB の unique 制約で直接扱えないため、アプリ側で組み立てた `unique_key` に (user_id, unique_key) の unique 制約を張る
+- Session の id には、Cookie のトークンそのものではなく HMAC-SHA256(SESSION_SECRET, トークン) を保存する
+- stack_bb は小数第1位まで（1〜300）
 - 1つの Situation に対して、見本（reference）とマイレンジ（mine）をそれぞれ1つまで持てる
 - Action は Situation 単位で持ち、見本とマイレンジで共通にする（比較時にアクションを揃えるため）
 - RangeCell は頻度0のレコードを保存しない（未登録ハンドは Fold 100% として扱う）
@@ -351,7 +355,36 @@ RangeCell
 | F-61 | エクスポートしたJSONをインポートできる（バックアップ復元用、Zodで検証） |
 | F-62 | 設定画面に最終エクスポート日を表示し、前回から30日以上経過していたらバックアップを促す表示を出す |
 
-## 11. 未決事項
+## 11. 確定事項と実装状況
+
+### 11.1 実装状況
+
+本書の機能要件（F-01〜F-62）、非機能要件、利用上の制約（C-01〜C-05）は、すべて実装済み。実装中に判断・変更した点は次のとおり。
+
+| 項目 | 内容 |
+|---|---|
+| vs Limp の Call | BB以外でCallを選べるようにした（オーバーリンプを表現するため） |
+| Limp の拡張 | Limp（オープンリンプ）でも Raise / All-in を選べる |
+| Cache Components | Next.js 16 の既定で有効だったが、全画面がログイン必須の動的画面であり、`ALLOW_REGISTRATION` をリクエスト時に評価する必要があるため無効にした |
+| エクスポート | Route Handler ではなく Server Action で行う（最終エクスポート日の記録を伴うため） |
+| インポートの上限 | 4MB（Vercel の関数リクエスト本文の上限 4.5MB に合わせる） |
+| ローカル DB のポート | 5433（PC 側の PostgreSQL と 5432 が衝突しやすいため） |
+| E2E の実行対象 | 本番ビルド（`next build` → `next start`）。開発サーバーの HMR による不安定さを避けるため |
+| 一致率の「小さなズレ」の境界 | ズレ 25% 未満を「小さなズレ」、25% 以上を「大きなズレ」とした |
+
+### 11.2 既知の制約・今後の候補
+
+| 項目 | 内容 |
+|---|---|
+| 対象の人数 | 6max / 8max / 9max のみ。ヘッズアップ（2人）卓やショートハンド（3〜5人）は対象外 |
+| レイズが重なる複雑なライン | 5bet 以降、およびレイズごとに別々のプレイヤーが各段階でコールするラインは対象外。vs 4bet の相手は、自分より前のポジションのオープナー（＝4bet 者）に限る（コールドの 4bet は対象外）。必要になったら、アクションライン全体を保存する方式へ拡張する |
+| ブロッカー | 考慮しない。コンボ数は 169 ハンドの固定値（ペア6・スーテッド4・オフスーツ12）で計算する |
+| シチュエーションの名前・メモ | 持たない。条件の組み合わせで識別する |
+| レンジ単位の削除 | UI は設けていない。シチュエーションごと削除するか、エディタで全クリアして保存する |
+| ショートカット | 編集画面（PC）のみ |
+| IP単位のログイン制限 | 設けない（F-06） |
+
+### 11.3 確定した経緯
 
 v1.2 で以下（レビュー指摘 1〜6）を確定した：ポジション定義、状況ごとの有効な組み合わせ、ヘッズアップ・マルチウェイ併用（コーラー指定＋facing、3bet・4bet後のコールも対象）、Raiseサイズの比較・削除方針、見本/マイレンジは各1つ、BB数は別シチュエーションとして同系列で切り替え。
 
@@ -372,4 +405,4 @@ v1.3 で残りの項目も確定し、本文に反映した。
 | ショートカット | 1〜9 / Ctrl+Z / Ctrl+Shift+Z / Ctrl+S / Esc | 5.1 |
 | Limp / vs Limp | LimpはBB以外で可。vs LimpはUTG以外、2人目以降のリンパーはコーラーで表す | 4.2 |
 
-現時点で未決事項なし。
+未決事項はない。
