@@ -12,6 +12,14 @@ export interface OwnerConfig {
   passwordHash: string;
 }
 
+/** 本人以外のユーザー名での失敗をまとめて数える枠。ユーザー名を変えながらの総当たりでも、計算量・記録量が増え続けない */
+export const OTHER_ATTEMPT_KEY = "*other*";
+
+/** ログイン失敗を数えるキー。本人のユーザー名ならそのまま、それ以外は共通の枠（OTHER_ATTEMPT_KEY）。 */
+export function attemptKey(username: string, owner: OwnerConfig): string {
+  return username === owner.username ? username : OTHER_ATTEMPT_KEY;
+}
+
 export function getOwnerConfig(env: NodeJS.ProcessEnv = process.env): OwnerConfig | null {
   const rawUser = env.APP_USERNAME;
   const rawHash = env.APP_PASSWORD_HASH;

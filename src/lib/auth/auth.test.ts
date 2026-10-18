@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { describe, expect, it } from "vitest";
-import { getOwnerConfig } from "./config";
+import { OTHER_ATTEMPT_KEY, attemptKey, getOwnerConfig } from "./config";
 import { decodeHashFromEnv, encodeHashForEnv } from "./password";
 
 // テストでは低コストでハッシュする（本番は cost 12）
@@ -50,5 +50,20 @@ describe("getOwnerConfig（自分専用ログインの設定）", () => {
     expect(getOwnerConfig(env({ APP_USERNAME: "a", APP_PASSWORD_HASH: ENCODED }))).toBeNull();
     expect(getOwnerConfig(env({ APP_USERNAME: "to ku", APP_PASSWORD_HASH: ENCODED }))).toBeNull();
     expect(getOwnerConfig(env({ APP_USERNAME: "toku", APP_PASSWORD_HASH: "plain-text" }))).toBeNull();
+  });
+});
+
+describe("ログイン失敗を数える枠（attemptKey）", () => {
+  const owner = { username: "toku", passwordHash: HASH };
+
+  it("本人のユーザー名はそのまま、それ以外はすべて共通の枠にまとまる", () => {
+    expect(attemptKey("toku", owner)).toBe("toku");
+    expect(attemptKey("someone", owner)).toBe(OTHER_ATTEMPT_KEY);
+    expect(attemptKey("another", owner)).toBe(OTHER_ATTEMPT_KEY);
+    expect(attemptKey("a".repeat(64), owner)).toBe(OTHER_ATTEMPT_KEY);
+  });
+
+  it("共通の枠のキーは、ユーザー名として使えない文字を含む（本人のユーザー名と衝突しない）", () => {
+    expect(OTHER_ATTEMPT_KEY).toMatch(/[*]/);
   });
 });
