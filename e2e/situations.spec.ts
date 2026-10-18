@@ -98,30 +98,57 @@ test("スクイーズ（vs Open ＋コーラー）と BB 数違いの追加", as
   }
 });
 
-test("他ユーザーのシチュエーションは見えない・開けない（F-04）", async ({ page, browser }) => {
+test("状況に Limp はなく、Call / All-in は常に含まれる（ON/OFF なし）", async ({ page }) => {
+  await login(page);
+  await page.goto("/situations/new");
+  await page.getByRole("button", { name: "SB", exact: true }).click();
+
+  // 状況の選択肢に Limp がない
+  await expect(page.getByRole("button", { name: "RFI", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Limp", exact: true })).toHaveCount(0);
+
+  // アクション：Fold / Call / All-in が常に表示され、切り替えボタンではない
+  const actions = page.getByText("使うアクション").locator("..");
+  await expect(actions).toContainText("Fold");
+  await expect(actions).toContainText("Call");
+  await expect(actions).toContainText("All-in");
+  await expect(actions.getByRole("button")).toHaveCount(0);
+  await expect(actions.getByText("OFF")).toHaveCount(0);
+
+  // BB の vs Limp は Call ではなく Check が常に含まれる
+  await page.getByRole("button", { name: "BB", exact: true }).click();
+  await page.getByRole("button", { name: "vs Limp", exact: true }).click();
+  await expect(actions).toContainText("Check");
+  await expect(actions).toContainText("All-in");
+  await expect(actions).not.toContainText("Call");
+
+  // vs All-in は Call だけ（All-in は使えない）
+  await page.getByRole("button", { name: "vs All-in", exact: true }).click();
+  await expect(actions).toContainText("Call");
+  await expect(actions).not.toContainText("All-in");
+});
+
+test("作成したシチュエーションに Call / All-in が含まれ、編集しても外れない", async ({ page }) => {
   await login(page);
   const bb = uniqueBb();
-  await createRfi(page, bb);
+  await page.goto("/situations/new");
+  await page.getByRole("button", { name: "SB", exact: true }).click();
+  await page.getByLabel("自由入力").fill(bb);
+  await page.getByRole("button", { name: "作成" }).click();
   await expect(page).toHaveURL(/\/situations\/[0-9a-f-]{36}$/);
-  const url = page.url();
+  const legend = page.getByRole("list", { name: "このシチュエーションのアクション" });
+  await expect(legend).toContainText("Call");
+  await expect(legend).toContainText("Raise 2.5x");
+  await expect(legend).toContainText("All-in");
 
-  const other = await browser.newContext();
-  const p2 = await other.newPage();
-  const name = `other${Date.now()}`.slice(0, 30);
-  await p2.goto("/register");
-  await p2.getByLabel("ユーザー名（英数字・_・-）").fill(name);
-  await p2.getByLabel("パスワード（10文字以上）").fill("other-password-1");
-  await p2.getByLabel("パスワード（確認）").fill("other-password-1");
-  await p2.getByRole("button", { name: "登録する" }).click();
-  await expect(p2).toHaveURL(/\/situations/);
+  await page.getByRole("link", { name: "条件・アクションを編集" }).click();
+  await expect(page.getByLabel("Raise サイズ 1")).toBeVisible();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(/\/situations\/[0-9a-f-]{36}$/);
+  await expect(legend).toContainText("Call");
+  await expect(legend).toContainText("All-in");
 
-  const res = await p2.goto(url);
-  expect(res?.status()).toBe(404);
-  const edit = await p2.goto(`${url}/edit`);
-  expect(edit?.status()).toBe(404);
-  await other.close();
-
-  // 後片付け
   await page.getByRole("button", { name: "削除", exact: true }).click();
   await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page).toHaveURL(/\/situations$/);
 });

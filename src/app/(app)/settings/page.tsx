@@ -50,7 +50,7 @@ export default async function SettingsPage() {
           </form>
         </div>
         <p className="text-xs text-muted">
-          パスワードの変更・リセットは管理用スクリプトで行います（README 参照）。
+          パスワードの変更は、環境変数 APP_PASSWORD_HASH を作り直して行います（README の「パスワードを変えるとき」参照）。
         </p>
       </section>
 

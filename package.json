@@ -12,9 +12,9 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "user:set": "tsx --env-file=.env.local scripts/set-user.ts",
     "e2e": "playwright test",
-    "test:db": "vitest run --config vitest.db.config.mts"
+    "test:db": "vitest run --config vitest.db.config.mts",
+    "hash-password": "tsx scripts/hash-password.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.0",

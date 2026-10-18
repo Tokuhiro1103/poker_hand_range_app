@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { sanitizeCells } from "@/lib/range/sanitize";
-import { buildUniqueKey, normalizeCallers } from "@/lib/poker/situation";
+import { buildUniqueKey, normalizeCallers, requiredActionTypes } from "@/lib/poker/situation";
 import type { CellFreq } from "@/lib/poker/types";
 import {
   checkSituationInput,
@@ -24,6 +24,7 @@ const situationSchema = z.object({
   gameType: z.enum(["tournament", "cash"]),
   tableSize: z.union([z.literal(6), z.literal(8), z.literal(9)]),
   position,
+  // "limp" は旧形式。取り込み時に rfi（Call がリンプに相当）へ読み替える
   scenario: z.enum(["rfi", "limp", "vs_open", "vs_limp", "vs_3bet", "vs_4bet", "vs_allin"]),
   villainPosition: position.nullable(),
   callers: z
@@ -114,20 +115,27 @@ export function parseImport(text: string): ParseResult {
       errors.push(`${label}: Fold アクションがちょうど1つ必要です`);
       return;
     }
-    const nonFold = s.actions.flatMap((a, i) =>
+    const fileActions = s.actions.flatMap((a, i) =>
       a.type === "fold" ? [] : [{ origIndex: i, type: a.type, size: a.type === "raise" ? a.size : null }],
     );
-    if (nonFold.some((a) => (a.type === "raise") !== (a.size !== null))) {
+    if (fileActions.some((a) => (a.type === "raise") !== (a.size !== null))) {
       errors.push(`${label}: Raise のみサイズを指定します`);
       return;
     }
+    // 旧形式の「Limp」状況は、RFI（Call がリンプに相当）として取り込む
+    const scenario = s.scenario === "limp" ? "rfi" : s.scenario;
+    // Check / Call / All-in は常に含める。古いファイルで欠けているものは補う（レンジ上は未使用）
+    const missing = requiredActionTypes(scenario, s.position)
+      .filter((t) => !fileActions.some((a) => a.type === t))
+      .map((type) => ({ origIndex: -1, type, size: null }));
+    const nonFold = [...fileActions, ...missing];
     const callers = normalizeCallers(s.tableSize, s.callers);
     const stackBb = roundBb(s.stackBb);
     const input: SituationFormInput = {
       gameType: s.gameType,
       tableSize: s.tableSize,
       position: s.position,
-      scenario: s.scenario,
+      scenario,
       villainPosition: s.villainPosition,
       callers,
       stackBb,
@@ -168,7 +176,7 @@ export function parseImport(text: string): ParseResult {
       gameType: s.gameType,
       tableSize: s.tableSize,
       position: s.position,
-      scenario: s.scenario,
+      scenario,
       villainPosition: s.villainPosition,
       callers,
       stackBb,

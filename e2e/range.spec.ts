@@ -51,6 +51,13 @@ test("見本レンジ：タップ・ドラッグで塗る → Undo/Redo → 保�
   await page.getByRole("link", { name: "見本を作成" }).click();
   await expect(page).toHaveURL(/\/range\/reference$/);
 
+  // ブラシの並び：Raise（1）→ Call（2）→ All-in（3）→ Fold（0）
+  const brushNames = await page
+    .getByRole("region", { name: "ブラシ" })
+    .getByRole("button")
+    .evaluateAll((els) => els.slice(0, 4).map((e) => (e.textContent ?? "").replace(/\s+/g, "")));
+  expect(brushNames).toEqual(["Raise2.5x1", "Call2", "All-in3", "Fold（消す）0"]);
+
   // タップ：1 セル
   await cell(page, "AA").click();
   await expect(cell(page, "AA")).toHaveAttribute("aria-label", /Raise 2\.5x 100%/);
@@ -137,28 +144,6 @@ test("マイレンジ：見本をコピーして作成 → BB数追加でレン�
   // 後片付け
   await deleteCurrent(page);
   await page.getByRole("link", { name: new RegExp(`BTN RFI.*${bb}BB`) }).first().click();
-  await deleteCurrent(page);
-});
-
-test("他ユーザーはレンジ編集画面を開けない（F-04）", async ({ page, browser }) => {
-  await login(page);
-  const bb = uniqueBb();
-  await createRfi(page, bb);
-  const url = page.url();
-
-  const other = await browser.newContext();
-  const p2 = await other.newPage();
-  const name = `other${Date.now()}`.slice(0, 30);
-  await p2.goto("/register");
-  await p2.getByLabel("ユーザー名（英数字・_・-）").fill(name);
-  await p2.getByLabel("パスワード（10文字以上）").fill("other-password-1");
-  await p2.getByLabel("パスワード（確認）").fill("other-password-1");
-  await p2.getByRole("button", { name: "登録する" }).click();
-  await expect(p2).toHaveURL(/\/situations/);
-  const res = await p2.goto(`${url}/range/reference`);
-  expect(res?.status()).toBe(404);
-  await other.close();
-
   await deleteCurrent(page);
 });
 

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { allowedActionTypes, validateSituation, type SituationInput } from "@/lib/poker/situation";
+import {
+  allowedActionTypes,
+  requiredActionTypes,
+  validateSituation,
+  type SituationInput,
+} from "@/lib/poker/situation";
 
 const positionSchema = z.enum(["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO", "BTN", "SB", "BB"]);
 
@@ -19,7 +24,7 @@ export const situationInputSchema = z.object({
   gameType: z.enum(["tournament", "cash"]),
   tableSize: z.union([z.literal(6), z.literal(8), z.literal(9)]),
   position: positionSchema,
-  scenario: z.enum(["rfi", "limp", "vs_open", "vs_limp", "vs_3bet", "vs_4bet", "vs_allin"]),
+  scenario: z.enum(["rfi", "vs_open", "vs_limp", "vs_3bet", "vs_4bet", "vs_allin"]),
   villainPosition: positionSchema.nullable(),
   callers: z
     .array(
@@ -69,6 +74,12 @@ export function checkSituationInput(input: SituationFormInput): string[] {
     const key = a.type === "raise" ? `raise:${a.size}` : a.type;
     if (seen.has(key)) errors.push(a.type === "raise" ? `Raise ${a.size}x が重複しています` : `${a.type} が重複しています`);
     seen.add(key);
+  }
+  // Check / Call / All-in は常に含める（ON/OFF できない）
+  for (const type of requiredActionTypes(input.scenario, input.position)) {
+    if (!input.actions.some((a) => a.type === type)) {
+      errors.push(`${type} は必須のアクションです`);
+    }
   }
   return errors;
 }

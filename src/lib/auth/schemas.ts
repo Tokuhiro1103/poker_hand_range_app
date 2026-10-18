@@ -17,23 +17,8 @@ export const passwordSchema = z
   .min(10, "パスワードは10文字以上で入力してください")
   .max(128, "パスワードは128文字以内で入力してください");
 
-export const registerSchema = z
-  .object({
-    username: usernameSchema,
-    password: passwordSchema,
-    passwordConfirm: z.string(),
-  })
-  .refine((v) => v.password === v.passwordConfirm, {
-    path: ["passwordConfirm"],
-    message: "パスワードが一致しません",
-  });
-
 /** ログインでは形式エラーの詳細を返さない（存在有無の推測を避けるため） */
 export const loginSchema = z.object({
   username: z.string().trim().min(1).max(64).transform((v) => v.toLowerCase()),
   password: z.string().min(1).max(128),
 });
-
-export function isRegistrationEnabled(): boolean {
-  return process.env.ALLOW_REGISTRATION === "true";
-}

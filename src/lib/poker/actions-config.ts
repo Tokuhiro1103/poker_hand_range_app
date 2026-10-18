@@ -1,4 +1,4 @@
-import { allowedActionTypes } from "./situation";
+import { allowedActionTypes, requiredActionTypes } from "./situation";
 import type { ActionType, Position, Scenario } from "./types";
 
 /** アクション色（独自パレット）。色だけに頼らず、凡例・数値も併記する。 */
@@ -42,7 +42,6 @@ export function colorsFor(items: { type: ActionType }[]): string[] {
 /** 状況ごとのアクション初期構成（Raise サイズは目安。後から自由に変更できる） */
 const DEFAULT_RAISE_SIZES: Record<Scenario, number[]> = {
   rfi: [2.5],
-  limp: [],
   vs_open: [7.5],
   vs_limp: [4],
   vs_3bet: [22],
@@ -51,13 +50,32 @@ const DEFAULT_RAISE_SIZES: Record<Scenario, number[]> = {
 };
 
 export function defaultActionItems(scenario: Scenario, position: Position): ActionItem[] {
-  const allowed = allowedActionTypes(scenario, position);
-  const items: ActionItem[] = [];
-  if (allowed.includes("check")) items.push({ type: "check", size: null });
-  if (allowed.includes("call")) items.push({ type: "call", size: null });
-  if (allowed.includes("raise")) {
+  const items: ActionItem[] = requiredActionTypes(scenario, position).map((type) => ({
+    type,
+    size: null,
+  }));
+  if (allowedActionTypes(scenario, position).includes("raise")) {
     for (const size of DEFAULT_RAISE_SIZES[scenario]) items.push({ type: "raise", size });
   }
-  if (allowed.includes("allin")) items.push({ type: "allin", size: null });
-  return items;
+  return sortActionItems(items);
+}
+
+/**
+ * 常に含めるアクション（Check / Call / All-in）を補い、その状況で使えないアクションを外す。
+ * Raise は与えられたものをそのまま残す。既存アクションの id は種類ごとに引き継ぐ。
+ */
+export function withRequiredActions(
+  items: ActionItem[],
+  scenario: Scenario,
+  position: Position,
+  known: ActionItem[] = [],
+): ActionItem[] {
+  const allowed = allowedActionTypes(scenario, position);
+  const kept = items.filter((i) => allowed.includes(i.type));
+  for (const type of requiredActionTypes(scenario, position)) {
+    if (!kept.some((i) => i.type === type)) {
+      kept.push({ type, size: null, id: known.find((k) => k.type === type)?.id });
+    }
+  }
+  return kept;
 }

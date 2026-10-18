@@ -8,11 +8,13 @@ import {
   ACTION_COLORS,
   colorsFor,
   defaultActionItems,
+  withRequiredActions,
   sortActionItems,
   type ActionItem,
 } from "@/lib/poker/actions-config";
 import {
   FACING_LABEL,
+  ACTION_LABEL,
   GAME_TYPE_LABEL,
   SCENARIO_LABEL,
   actionName,
@@ -23,6 +25,7 @@ import {
   POSITIONS_BY_TABLE,
   POSITION_LABEL,
   allowedActionTypes,
+  requiredActionTypes,
   normalizeCallers,
   validateSituation,
 } from "@/lib/poker/situation";
@@ -105,7 +108,10 @@ export function SituationForm({
   const [cond, setCond] = useState<Cond>(normalizeCond(initial));
   const [stackBb, setStackBb] = useState(initial.stackBb);
   const [ante, setAnte] = useState(initial.ante);
-  const [items, setItems] = useState<ActionItem[]>(initial.actions);
+  const [items, setItems] = useState<ActionItem[]>(() => {
+    const c = normalizeCond(initial);
+    return withRequiredActions(initial.actions, c.scenario, c.position, initial.actions);
+  });
   const [copyRanges, setCopyRanges] = useState(true);
   const [migrations, setMigrations] = useState<Record<string, string>>({});
 
@@ -133,8 +139,8 @@ export function SituationForm({
     if (mode === "create" && (next.scenario !== cond.scenario || next.position !== cond.position)) {
       setItems(defaultActionItems(next.scenario, next.position));
     } else {
-      const ok = allowedActionTypes(next.scenario, next.position);
-      setItems((cur) => cur.filter((a) => ok.includes(a.type)));
+      // 使えなくなったアクションを外し、必須アクション（Check / Call / All-in）を補う
+      setItems((cur) => withRequiredActions(cur, next.scenario, next.position, initialActions));
     }
   }
 
@@ -151,15 +157,6 @@ export function SituationForm({
     (a) => a.id && !items.some((i) => i.id === a.id) && (usage?.[a.id] ?? 0) > 0,
   );
   const keptExisting = items.filter((i) => i.id);
-
-  function toggleType(type: "check" | "call" | "allin") {
-    setItems((cur) => {
-      if (cur.some((i) => i.type === type)) return cur.filter((i) => i.type !== type);
-      // 再度オンにしたとき、元の id があれば復元する（頻度を失わないため）
-      const orig = initialActions.find((a) => a.type === type);
-      return [...cur, { type, size: null, id: orig?.id }];
-    });
-  }
 
   function addRaise() {
     setItems((cur) => {
@@ -390,32 +387,16 @@ export function SituationForm({
 
       <Section title="アクション">
         <p className="text-sm text-muted">
-          見本・マイレンジで共通のアクションです。Fold は常に含まれます。
+          見本・マイレンジで共通のアクションです。Fold・Call（BB の vs Limp は Check）・All-in は常に含まれます。
         </p>
         <Field label="使うアクション">
           <div className="flex flex-wrap gap-2">
             <Static color="#46566d">Fold</Static>
-            {(["check", "call"] as const)
-              .filter((t) => allowed.includes(t))
-              .map((t) => (
-                <ToggleChip
-                  key={t}
-                  on={items.some((i) => i.type === t)}
-                  color={ACTION_COLORS[t]}
-                  onClick={() => toggleType(t)}
-                >
-                  {t === "check" ? "Check" : "Call"}
-                </ToggleChip>
-              ))}
-            {allowed.includes("allin") && (
-              <ToggleChip
-                on={items.some((i) => i.type === "allin")}
-                color={ACTION_COLORS.allin}
-                onClick={() => toggleType("allin")}
-              >
-                All-in
-              </ToggleChip>
-            )}
+            {requiredActionTypes(cond.scenario, cond.position).map((t) => (
+              <Static key={t} color={ACTION_COLORS[t]}>
+                {ACTION_LABEL[t]}
+              </Static>
+            ))}
           </div>
         </Field>
         {allowed.includes("raise") && (
@@ -614,36 +595,9 @@ function Chips<T extends string>({
   );
 }
 
-function ToggleChip({
-  on,
-  color,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  color: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`flex h-10 items-center gap-2 rounded-lg border px-3 text-sm ${
-        on ? "border-accent bg-accent/10 text-ink" : "border-line text-muted"
-      }`}
-    >
-      <span aria-hidden className="inline-block size-3 rounded-sm" style={{ backgroundColor: color }} />
-      {children}
-      <span className="text-xs">{on ? "ON" : "OFF"}</span>
-    </button>
-  );
-}
-
 function Static({ color, children }: { color: string; children: React.ReactNode }) {
   return (
-    <span className="flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm text-muted">
+    <span className="flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm">
       <span aria-hidden className="inline-block size-3 rounded-sm" style={{ backgroundColor: color }} />
       {children}
     </span>

@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { login } from "@/app/actions/auth";
-import { isRegistrationEnabled } from "@/lib/auth/schemas";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AuthForm } from "../auth-form";
 
@@ -26,11 +24,6 @@ export default async function LoginPage() {
           },
         ]}
       />
-      {isRegistrationEnabled() && (
-        <Link href="/register" className="text-sm text-muted underline underline-offset-4">
-          新規登録はこちら
-        </Link>
-      )}
     </div>
   );
 }

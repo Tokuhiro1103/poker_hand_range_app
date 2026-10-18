@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie-name";
 
-const PUBLIC_PATHS = ["/login", "/register", "/robots.txt"];
+const PUBLIC_PATHS = ["/login", "/robots.txt"];
 
 /**
  * 楽観的チェックのみ（Cookie の有無）。実際の認証・認可はページ／アクション側の requireUser() で行う。

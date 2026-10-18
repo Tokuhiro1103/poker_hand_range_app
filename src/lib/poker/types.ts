@@ -32,7 +32,6 @@ export type Position =
 
 export type Scenario =
   | "rfi"
-  | "limp"
   | "vs_open"
   | "vs_limp"
   | "vs_3bet"

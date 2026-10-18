@@ -25,13 +25,14 @@ function file(): ExportFile {
         ante: true,
         actions: [
           { type: "fold", size: null },
+          { type: "call", size: null },
           { type: "raise", size: 2.2 },
           { type: "raise", size: 2.5 },
           { type: "allin", size: null },
         ],
         ranges: [
-          { type: "reference", cells: { AA: { "2": 1000 }, KK: { "1": 500, "2": 300, "0": 200 }, "77": { "3": 1000 } } },
-          { type: "mine", cells: { AA: { "1": 1000 } } },
+          { type: "reference", cells: { AA: { "3": 1000 }, KK: { "2": 500, "3": 300, "0": 200 }, "77": { "4": 1000 } } },
+          { type: "mine", cells: { AA: { "2": 1000 } } },
         ],
       },
       {
@@ -47,6 +48,7 @@ function file(): ExportFile {
           { type: "fold", size: null },
           { type: "call", size: null },
           { type: "raise", size: 12 },
+          { type: "allin", size: null },
         ],
         ranges: [{ type: "reference", cells: { QQ: { "1": 400, "2": 600 } } }],
       },
@@ -69,8 +71,8 @@ beforeAll(async () => {
   const rows = await db
     .insert(schema.users)
     .values([
-      { username: `xfer-a-${stamp}`, passwordHash: "x" },
-      { username: `xfer-b-${stamp}`, passwordHash: "x" },
+      { username: `xfer-a-${stamp}` },
+      { username: `xfer-b-${stamp}` },
     ])
     .returning({ id: schema.users.id });
   userA = rows[0].id;
@@ -100,7 +102,7 @@ describe("export / import", () => {
 
   it("スキップ：同条件があれば既存を残す", async () => {
     const f = file();
-    f.situations[0].ranges = [{ type: "reference", cells: { "22": { "1": 1000 } } }];
+    f.situations[0].ranges = [{ type: "reference", cells: { "22": { "2": 1000 } } }];
     const summary = await db.transaction(async (tx) => importItems(tx, userA, await parsed(f), "skip"));
     expect(summary).toEqual({ created: 0, overwritten: 0, skipped: 2 });
     const out = await buildExport(db, userA);
@@ -109,7 +111,7 @@ describe("export / import", () => {
 
   it("上書き：同条件はファイルの内容に置き換わる。件数は増えない", async () => {
     const f = file();
-    f.situations[0].ranges = [{ type: "reference", cells: { "22": { "1": 1000 } } }];
+    f.situations[0].ranges = [{ type: "reference", cells: { "22": { "2": 1000 } } }];
     const summary = await db.transaction(async (tx) => importItems(tx, userA, await parsed(f), "overwrite"));
     expect(summary).toEqual({ created: 0, overwritten: 2, skipped: 0 });
     const out = await buildExport(db, userA);

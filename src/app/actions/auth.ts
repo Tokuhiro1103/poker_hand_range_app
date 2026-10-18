@@ -1,11 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db, schema } from "@/db";
 import { isLocked, recordAttempt } from "@/lib/auth/attempts";
-import { hashPassword, verifyAgainstDummy, verifyPassword } from "@/lib/auth/password";
-import { isRegistrationEnabled, loginSchema, registerSchema } from "@/lib/auth/schemas";
+import { getOwnerConfig } from "@/lib/auth/config";
+import { ensureOwnerUser } from "@/lib/auth/owner";
+import { verifyAgainstDummy, verifyPassword } from "@/lib/auth/password";
+import { loginSchema } from "@/lib/auth/schemas";
 import { createSession, destroySession } from "@/lib/auth/session";
 
 export interface FormState {
@@ -15,6 +15,7 @@ export interface FormState {
 
 const GENERIC_LOGIN_ERROR = "ユーザー名またはパスワードが正しくありません";
 
+/** 自分専用モード：環境変数のユーザー名・パスワード（ハッシュ）と照合する。 */
 export async function login(_prev: FormState | undefined, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse({
     username: formData.get("username"),
@@ -27,52 +28,25 @@ export async function login(_prev: FormState | undefined, formData: FormData): P
     return { error: "ログイン試行回数の上限に達しました。15分後にもう一度お試しください" };
   }
 
-  const [user] = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.username, username))
-    .limit(1);
-
-  const ok = user ? await verifyPassword(password, user.passwordHash) : await verifyAgainstDummy(password);
-  await recordAttempt(username, ok && !!user);
-  if (!ok || !user) return { error: GENERIC_LOGIN_ERROR };
-
-  await createSession(user.id);
-  redirect("/");
-}
-
-export async function register(
-  _prev: FormState | undefined,
-  formData: FormData,
-): Promise<FormState> {
-  if (!isRegistrationEnabled()) return { error: "新規登録は無効です" };
-
-  const parsed = registerSchema.safeParse({
-    username: formData.get("username"),
-    password: formData.get("password"),
-    passwordConfirm: formData.get("passwordConfirm"),
-  });
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string[]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = String(issue.path[0] ?? "form");
-      (fieldErrors[key] ??= []).push(issue.message);
-    }
-    return { fieldErrors };
-  }
-  const { username, password } = parsed.data;
-
-  const passwordHash = await hashPassword(password);
-  const inserted = await db
-    .insert(schema.users)
-    .values({ username, passwordHash })
-    .onConflictDoNothing({ target: schema.users.username })
-    .returning({ id: schema.users.id });
-  if (inserted.length === 0) {
-    return { fieldErrors: { username: ["このユーザー名は使用できません"] } };
+  const owner = getOwnerConfig();
+  if (!owner) {
+    return {
+      error: "ログインが設定されていません。環境変数 APP_USERNAME と APP_PASSWORD_HASH を設定してください",
+    };
   }
 
-  await createSession(inserted[0].id);
+  // ユーザー名が違う場合も同程度の時間をかけて、応答時間でユーザー名を推測されないようにする
+  const isOwner = username === owner.username;
+  const passwordOk = isOwner
+    ? await verifyPassword(password, owner.passwordHash)
+    : await verifyAgainstDummy(password);
+  const ok = isOwner && passwordOk;
+
+  await recordAttempt(username, ok);
+  if (!ok) return { error: GENERIC_LOGIN_ERROR };
+
+  const userId = await ensureOwnerUser(owner.username);
+  await createSession(userId);
   redirect("/");
 }
 

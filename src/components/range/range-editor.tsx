@@ -32,7 +32,15 @@ export function RangeEditor({
   backHref: string;
 }) {
   const fold = actions.find((a) => a.type === "fold")!;
-  const paintActions = useMemo(() => actions.filter((a) => a.type !== "fold"), [actions]);
+  // ブラシの並びと数字キー（1〜9）の順：Raise（サイズ順）→ Call / Check → All-in。Fold（消す）は 0
+  const paintActions = useMemo(() => {
+    const group = (t: GridAction["type"]) => (t === "raise" ? 0 : t === "allin" ? 2 : 1);
+    return actions
+      .filter((a) => a.type !== "fold")
+      .map((a, i) => ({ a, i }))
+      .sort((x, y) => group(x.a.type) - group(y.a.type) || x.i - y.i)
+      .map(({ a }) => a);
+  }, [actions]);
 
   const [store] = useState(() => createEditorStore(initialCells, fold.id));
   const cells = useStore(store, (s) => s.cells);
@@ -41,9 +49,11 @@ export function RangeEditor({
   const dirty = useStore(store, isDirty);
 
   // ブラシ：アクション → 頻度(0.1%単位)。空なら消しゴム（Fold 100%）
-  const [brush, setBrush] = useState<Record<string, number>>(
-    paintActions[0] ? { [paintActions[0].id]: FREQ_TOTAL } : {},
-  );
+  // 初期ブラシは最初の Raise（なければ先頭のアクション）
+  const [brush, setBrush] = useState<Record<string, number>>(() => {
+    const first = paintActions.find((a) => a.type === "raise") ?? paintActions[0];
+    return first ? { [first.id]: FREQ_TOTAL } : {};
+  });
   const [selected, setSelected] = useState<string | null>(null);
   const painting = useRef(false);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);

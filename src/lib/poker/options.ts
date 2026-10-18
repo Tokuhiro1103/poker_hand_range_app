@@ -11,7 +11,7 @@ import type { Caller, Facing, Position, Scenario, TableSize } from "./types";
 
 export function availableScenarios(tableSize: TableSize, position: Position): Scenario[] {
   return SCENARIOS.filter((scenario) => {
-    if (scenario === "rfi" || scenario === "limp") {
+    if (scenario === "rfi") {
       return validateSituation({
         tableSize,
         position,
@@ -30,7 +30,7 @@ export function availableVillains(
   position: Position,
   scenario: Scenario,
 ): Position[] {
-  if (scenario === "rfi" || scenario === "limp") return [];
+  if (scenario === "rfi") return [];
   return POSITIONS_BY_TABLE[tableSize].filter(
     (villainPosition) =>
       validateSituation({ tableSize, position, scenario, villainPosition, callers: [] }).ok,
@@ -41,7 +41,7 @@ const FACINGS: Facing[] = ["limp", "open", "3bet", "4bet", "allin"];
 
 /** 現在の入力に追加できるコーラー候補（ポジション × facing） */
 export function availableCallers(input: SituationInput): Caller[] {
-  if (input.scenario === "rfi" || input.scenario === "limp" || !input.villainPosition) {
+  if (input.scenario === "rfi" || !input.villainPosition) {
     return [];
   }
   const out: Caller[] = [];

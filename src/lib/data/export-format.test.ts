@@ -23,13 +23,14 @@ function sample(): ExportFile {
         ante: false,
         actions: [
           { type: "fold", size: null },
+          { type: "call", size: null },
           { type: "raise", size: 2.5 },
           { type: "allin", size: null },
         ],
         ranges: [
           {
             type: "reference",
-            cells: { AA: { "1": 1000 }, KK: { "1": 600, "0": 400 }, "77": { "2": 1000 } },
+            cells: { AA: { "2": 1000 }, KK: { "2": 600, "0": 400 }, "77": { "3": 1000 } },
           },
         ],
       },
@@ -96,19 +97,19 @@ describe("parseImport", () => {
 
   it("頻度の合計が100%でない／存在しないアクション index は拒否", () => {
     const sum = sample();
-    sum.situations[0].ranges[0].cells.AA = { "1": 900 };
+    sum.situations[0].ranges[0].cells.AA = { "2": 900 };
     expect(parse(sum).ok).toBe(false);
     const idx = sample();
     idx.situations[0].ranges[0].cells.AA = { "9": 1000 };
     expect(parse(idx).ok).toBe(false);
     const frac = sample();
-    frac.situations[0].ranges[0].cells.AA = { "1": 333.3, "0": 666.7 };
+    frac.situations[0].ranges[0].cells.AA = { "2": 333.3, "0": 666.7 };
     expect(parse(frac).ok).toBe(false);
   });
 
   it("不正なハンド名は拒否", () => {
     const f = sample();
-    f.situations[0].ranges[0].cells.ZZ = { "1": 1000 };
+    f.situations[0].ranges[0].cells.ZZ = { "2": 1000 };
     expect(parse(f).ok).toBe(false);
   });
 
@@ -152,6 +153,36 @@ describe("parseImport", () => {
     const r = parse(a);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.items[0].callers.map((c) => c.position)).toEqual(["HJ", "SB"]);
+  });
+});
+
+describe("必須アクション（Check / Call / All-in）と旧形式", () => {
+  it("旧形式の Limp 状況は RFI として取り込む", () => {
+    const f = sample();
+    Object.assign(f.situations[0], { scenario: "limp" });
+    const r = parseImport(JSON.stringify(f));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.items[0].scenario).toBe("rfi");
+      expect(r.items[0].uniqueKey).toContain("|rfi|");
+    }
+  });
+
+  it("古いファイルで欠けている Call / All-in は補われる（レンジ上は未使用）", () => {
+    const f = sample();
+    f.situations[0].actions = [
+      { type: "fold", size: null },
+      { type: "raise", size: 2.5 },
+    ];
+    f.situations[0].ranges = [{ type: "reference", cells: { AA: { "1": 1000 } } }];
+    const r = parseImport(JSON.stringify(f));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const types = r.items[0].actions.map((a) => a.type).sort();
+    expect(types).toEqual(["allin", "call", "raise"]);
+    // 補った分の origIndex は -1（ファイル内のどのセルからも参照されない）
+    expect(r.items[0].actions.filter((a) => a.origIndex === -1)).toHaveLength(2);
+    expect(Object.keys(r.items[0].ranges[0].cells)).toEqual(["AA"]);
   });
 });
 

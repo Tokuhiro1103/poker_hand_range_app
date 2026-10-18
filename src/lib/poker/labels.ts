@@ -3,7 +3,6 @@ import type { ActionType, Caller, Facing, Position, Scenario } from "./types";
 
 export const SCENARIO_LABEL: Record<Scenario, string> = {
   rfi: "RFI",
-  limp: "Limp",
   vs_open: "vs Open",
   vs_limp: "vs Limp",
   vs_3bet: "vs 3bet",

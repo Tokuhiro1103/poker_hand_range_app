@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 
+import { getOwnerConfig } from "./config";
 import { SESSION_COOKIE } from "./cookie-name";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -76,7 +77,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
       ),
     )
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  // 自分専用モード：ログイン情報（APP_USERNAME）のユーザー以外のセッションは受け付けない
+  if (getOwnerConfig()?.username !== row.username) return null;
+  return row;
 });
 
 /** 認証必須のページ・アクションで使う。未ログインなら /login へ。以降のクエリは必ずこの user.id で絞る（F-04）。 */

@@ -1,6 +1,6 @@
 # Range Notes
 
-プリフロップのハンドレンジを記録・比較するための、**個人用** Web アプリです。
+プリフロップのハンドレンジを記録・比較するための、**自分専用** Web アプリです。
 見本レンジ（GTO など）と自分のレンジを 13×13 グリッドで並べ、ハンド単位でズレを確認できます。
 
 - 要件定義：[`docs/requirements.md`](docs/requirements.md)
@@ -10,12 +10,12 @@
 
 | 機能 | 内容 |
 |---|---|
-| シチュエーション管理 | トーナメント / キャッシュ、6・8・9max、ポジション、状況（RFI / Limp / vs Open / vs Limp / vs 3bet / vs 4bet / vs All-in）、相手ポジション、間にコールした人（マルチウェイ）、BB 数、アンティ |
+| シチュエーション管理 | トーナメント / キャッシュ、6・8・9max、ポジション、状況（RFI / vs Open / vs Limp / vs 3bet / vs 4bet / vs All-in）、相手ポジション、間にコールした人（マルチウェイ）、BB 数、アンティ |
 | レンジ編集 | ブラシ方式のドラッグ塗り（PC・スマホ）、混合頻度（0.1% 刻み）、Raise のサイズ別管理、Undo / Redo、ショートカット |
 | 表示 | アクション頻度に応じた色の帯、アクション別の合計頻度・コンボ数、ハンド別の頻度表示、BB 数の切り替え |
 | 比較 | 見本・マイレンジ・差分の 3 グリッド、入れすぎ / 足りない / アクション違いの判定、差分ハンド一覧、一致率・参加率、Raise 合算 / サイズ別 |
 | データ管理 | JSON のエクスポート / インポート（検証つき）、バックアップを促す表示 |
-| 認証 | ユーザー名 + パスワード、ログイン試行の制限、登録の ON/OFF |
+| 認証 | 自分専用ログイン（ユーザー名とパスワードのハッシュを環境変数で持つ）、ログイン試行の制限 |
 
 ## 技術スタック
 
@@ -32,14 +32,16 @@ npm install
 # 2. ローカル DB（PostgreSQL）を起動
 docker compose up -d
 
-# 3. 環境変数
-cp .env.example .env.local        # SESSION_SECRET は任意の長いランダム文字列に変更する
+# 3. 環境変数のひな形をコピー
+cp .env.example .env.local
 
-# 4. マイグレーション
+# 4. パスワードのハッシュを作る（対話入力。画面にもシェルの履歴にも残らない）
+npm run hash-password
+#    → 表示された APP_PASSWORD_HASH=... の行を .env.local に貼る
+#    → APP_USERNAME と SESSION_SECRET（`openssl rand -base64 32` など）も .env.local に設定する
+
+# 5. マイグレーション
 npm run db:migrate
-
-# 5. 最初のユーザーを作成
-npm run user:set -- <ユーザー名> <パスワード（10文字以上）>
 
 # 6. 起動
 npm run dev                       # http://localhost:3000
@@ -53,19 +55,26 @@ npm run dev                       # http://localhost:3000
 |---|---|
 | `DATABASE_URL` | PostgreSQL 接続文字列 |
 | `SESSION_SECRET` | セッショントークンの HMAC 用の秘密鍵。本番で未設定または `change-me` のままだと起動時にエラーになる |
-| `ALLOW_REGISTRATION` | `true` のときだけ `/register` が有効。初期ユーザー作成後は `false`（または未設定）にする |
+| `APP_USERNAME` | ログインのユーザー名（大文字小文字は区別しない。英数字・`_`・`-`、3〜32 文字） |
+| `APP_PASSWORD_HASH` | パスワードの bcrypt ハッシュを base64 にしたもの。`npm run hash-password` で作る |
 
-## 管理用スクリプト
+`APP_USERNAME` と `APP_PASSWORD_HASH` が未設定または不正だと、ログインできません（ログイン画面にその旨が出ます）。
 
-パスワードリセットの画面は設けていません。ユーザーの作成・パスワードの再設定は、サーバーを操作できる自分だけが行える次のスクリプトで行います。
+## 自分専用ログインについて
 
-```bash
-npm run user:set -- <ユーザー名> <新しいパスワード>
-```
+ユーザー登録の機能はありません。ログインできるのは、環境変数の `APP_USERNAME` と `APP_PASSWORD_HASH` に一致する 1 人だけです。
 
-- 存在しないユーザー名なら新規作成、存在すればパスワードを更新します
-- 更新時は、そのユーザーの全セッションを失効させ、ログイン失敗のロックも解除します
-- `.env.local` の `DATABASE_URL` に対して実行されます。本番 DB に対して行うときは、その接続文字列を指定してください
+- パスワードの**平文は保存しません**。ハッシュだけを環境変数に置きます。ハッシュは `$` を含むと `.env` ファイルで変数展開されて壊れるため、base64 に包んだ 1 行にしてあり、`.env.local` にもデプロイ先の環境変数にもそのまま貼れます
+- データの持ち主を結びつけるため、DB の `users` に行を持ちます。初回ログイン時に自動で作られ、同じユーザー名なら既存の行（とそのデータ）を使います。**ユーザー名を変えると、それまでのデータは見えなくなります**
+- `users` に別の行があっても、`APP_USERNAME` 以外のユーザーのセッションは受け付けません
+- ログイン失敗は同じユーザー名で 15 分間に 5 回まで。ユーザー名の違いとパスワードの違いは、エラー文でも応答時間でも区別できません
+
+### パスワードを変えるとき
+
+1. `npm run hash-password` で新しいハッシュを作る
+2. `.env.local`（本番は環境変数）の `APP_PASSWORD_HASH` を更新する
+3. **`SESSION_SECRET` も変える**（古いログインがすべて無効になる）
+4. 本番は再デプロイする
 
 ## コマンド一覧
 
@@ -76,16 +85,17 @@ npm run user:set -- <ユーザー名> <新しいパスワード>
 | `npm run lint` / `npm run typecheck` | ESLint / 型チェック |
 | `npm test` | ユニットテスト（DB 不要） |
 | `npm run test:db` | DB を使うテスト（`docker compose up -d` が必要） |
-| `npm run e2e` | E2E テスト（Playwright）。本番ビルドを自動で起動して実行する |
+| `npm run e2e` | E2E テスト（Playwright） |
 | `npm run db:generate` | スキーマ変更からマイグレーション SQL を生成 |
 | `npm run db:migrate` | マイグレーションを適用 |
-| `npm run user:set` | ユーザーの作成 / パスワード再設定 |
+| `npm run hash-password` | パスワードのハッシュを作る |
 
 ### E2E テストについて
 
 - 事前に `npx playwright install chromium` を一度実行します
-- 事前に E2E 用のユーザーを作成します：`npm run user:set -- e2euser e2e-password-1234`
-- 既定では `next build` → `next start` に対して実行します。開発サーバーで実行する場合は `E2E_DEV=1 npm run e2e`
+- **専用のポート（3100）で、本番ビルド（`next build` → `next start`）を自動で起動して**実行します。自分の開発サーバー（3000 番）とは干渉しません
+- ログイン情報はテスト用サーバーにだけ渡されます（ユーザー名 `e2euser`）。`.env.local` の自分のログイン情報は使われず、事前のユーザー作成も不要です
+- DB は `.env.local` の `DATABASE_URL`（ローカルの開発用 DB）を使います。E2E のデータは `e2euser` のものだけで、自分のデータには触れません
 - テストは自分でデータを作って片付けます。失敗した場合は、`e2euser` のシチュエーションが残ることがあります
 
 ## ディレクトリ構成
@@ -93,7 +103,7 @@ npm run user:set -- <ユーザー名> <新しいパスワード>
 ```
 src/
   app/                 画面（App Router）
-    (auth)/            ログイン・新規登録
+    (auth)/            ログイン
     (app)/             ログイン後の画面（シチュエーション、レンジ、比較、設定）
     actions/           Server Actions（auth / situations / ranges / data）
   components/          レンジのグリッド・エディタ・比較表示
@@ -102,10 +112,10 @@ src/
     range/             エディタの状態（Zustand）、保存データの検証
     situations/        シチュエーションの入力検証、クエリ、レンジ複製
     data/              エクスポート / インポート
-    auth/              セッション、パスワード、ログイン制限
+    auth/              ログイン設定、セッション、パスワード、ログイン制限
   db/                  Drizzle のスキーマと接続
   proxy.ts             未ログイン時のリダイレクト、noindex ヘッダー
-scripts/               管理用スクリプト
+scripts/               パスワードのハッシュ作成
 drizzle/               マイグレーション SQL
 e2e/                   Playwright のテスト
 docs/                  要件定義書
@@ -115,10 +125,11 @@ docs/                  要件定義書
 
 - **頻度は 0.1% 単位の整数**（0〜1000、合計 1000）で保持します。浮動小数点の丸め誤差を避けるためです
 - **未登録のハンドは Fold 100%** として扱います。Fold のみのハンドは DB に保存しません
+- **Check / Call / All-in は常にアクションに含まれます**（ON/OFF なし）。オープンリンプは RFI の Call で表し、状況としての Limp は持ちません
 - **状況の有効性**はアクション順のシミュレーションで判定し、フォームには有効な選択肢だけを出します（`src/lib/poker/situation.ts`）
 - **保存はそのレンジのセルを全置換**（1 トランザクション）です。最大 169 ハンドなので差分更新はしません
-- **データの分離**：全クエリが `user_id` で絞られ、他ユーザーのデータは 404 になります
-- **Cache Components は無効**にしています。全画面がログイン必須の動的画面のためです（`ALLOW_REGISTRATION` をリクエスト時に評価する必要もあります）
+- **データの分離**：自分専用モードでも、全クエリが `user_id` で絞られます（`npm run test:db` の分離テストで確認）
+- **Cache Components は無効**にしています。全画面がログイン必須の動的画面のためです
 - **インポートの上限は 4MB** です（Vercel の関数リクエスト本文の上限に合わせています）
 
 ## 本番デプロイの前提（Vercel + Neon）
@@ -127,13 +138,14 @@ docs/                  要件定義書
 
 - DB：Neon の **pooled 接続文字列**（ホスト名に `-pooler` を含むもの）を `DATABASE_URL` に設定し、`sslmode=require` を付けます
 - マイグレーション：デプロイ前に、本番の `DATABASE_URL` を指定して `npm run db:migrate` を実行します
-- 環境変数：`SESSION_SECRET`（`openssl rand -base64 32` など）、`ALLOW_REGISTRATION`
-- 初期ユーザー：`ALLOW_REGISTRATION` を `true` にして登録するか、本番の `DATABASE_URL` を指定して `npm run user:set` で作成します。作成後は `ALLOW_REGISTRATION` を `false` にします
+- 環境変数：`SESSION_SECRET`、`APP_USERNAME`、`APP_PASSWORD_HASH`（`.env.local` と同じ値をそのまま貼れます）。`NEXT_PUBLIC_` は付けないので、ブラウザには出ません
+- 初回ログイン時に、本番 DB に自分のユーザー行が自動で作られます。本番 DB に対するスクリプト実行は不要です
 - Neon は無通信で停止し、次のアクセスで起動します。初回表示が数秒遅れることがあります（接続のタイムアウトは 20 秒）
 - Vercel Hobby プランは非商用の個人利用が条件です
 
 ## 運用上の注意
 
+- **環境変数をコードやリポジトリに書かない**でください。`.env.local` は `.gitignore` 済みで、`.env.example` にはプレースホルダーしか入っていません
 - **バックアップ**：設定画面からエクスポートして保管してください。最終エクスポートから 30 日以上たつと設定画面に表示が出ます
 - **見本レンジ**は、外部ツールから手で書き写す前提です。書き写したレンジをリポジトリやテストデータに含めないでください（要件定義書 C-04）
 - ポーカーのプレイ中には使用しないでください（C-05）

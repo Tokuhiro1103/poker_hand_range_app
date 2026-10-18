@@ -28,7 +28,6 @@ export const positionEnum = pgEnum("position", [
 ]);
 export const scenarioEnum = pgEnum("scenario", [
   "rfi",
-  "limp",
   "vs_open",
   "vs_limp",
   "vs_3bet",
@@ -52,7 +51,6 @@ const timestamps = {
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   username: text("username").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
   /** 最終エクスポート日時。バックアップを促す表示に使う（F-62） */
   lastExportedAt: timestamp("last_exported_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -94,7 +92,7 @@ export const situations = pgTable(
     tableSize: integer("table_size").notNull(),
     position: positionEnum("position").notNull(),
     scenario: scenarioEnum("scenario").notNull(),
-    /** rfi・limp では null。一意制約で null 同士が重複しないよう、下の uniqueKey を使う */
+    /** rfi では null。一意制約で null 同士が重複しないよう、下の uniqueKey を使う */
     villainPosition: positionEnum("villain_position"),
     /** {position, facing}[]。アクション順に正規化して保存する */
     callers: jsonb("callers").$type<Caller[]>().notNull().default([]),

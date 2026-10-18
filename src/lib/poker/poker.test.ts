@@ -3,11 +3,16 @@ import { HANDS, TOTAL_COMBOS, comboCount, gridPosition, handAt } from "./hands";
 import { buildCell, summarizeRange } from "./frequency";
 import { compareRanges, listDiffs } from "./compare";
 import {
+  SCENARIOS,
   allowedActionTypes,
   normalizeCallers,
+  requiredActionTypes,
   validateSituation,
   type SituationInput,
 } from "./situation";
+import { defaultActionItems, withRequiredActions } from "./actions-config";
+import { availableScenarios } from "./options";
+import { checkSituationInput } from "@/lib/situations/schema";
 import type { ActionDef, CellFreq, RangeData } from "./types";
 
 describe("hands", () => {
@@ -215,6 +220,61 @@ describe("situation validation", () => {
       { position: "HJ", facing: "open" },
     ]);
     expect(sorted.map((c) => c.position)).toEqual(["HJ", "BTN"]);
+  });
+
+  it("Limp は状況として存在しない（SB のオープンリンプは RFI の Call で表す）", () => {
+    expect(SCENARIOS as readonly string[]).not.toContain("limp");
+    expect(availableScenarios(9, "SB") as string[]).not.toContain("limp");
+    expect(allowedActionTypes("rfi", "SB")).toContain("call");
+  });
+
+  it("Check / Call / All-in は常に含まれる（ON/OFF しない）", () => {
+    expect(requiredActionTypes("rfi", "BTN")).toEqual(["call", "allin"]);
+    expect(requiredActionTypes("vs_open", "BB")).toEqual(["call", "allin"]);
+    expect(requiredActionTypes("vs_limp", "BB")).toEqual(["check", "allin"]);
+    expect(requiredActionTypes("vs_limp", "SB")).toEqual(["call", "allin"]);
+    expect(requiredActionTypes("vs_4bet", "BTN")).toEqual(["call", "allin"]);
+    expect(requiredActionTypes("vs_allin", "BTN")).toEqual(["call"]);
+  });
+
+  it("初期構成・補完：必須アクションが入り、使えないアクションは外れる", () => {
+    const d = defaultActionItems("rfi", "BTN").map((a) => a.type);
+    expect(d).toEqual(["call", "raise", "allin"]);
+    // vs All-in に切り替えると Raise / All-in は外れ、Call だけが残る
+    const kept = withRequiredActions(defaultActionItems("rfi", "BTN"), "vs_allin", "BTN");
+    expect(kept.map((a) => a.type)).toEqual(["call"]);
+    // 欠けた必須アクションは、元の id を引き継いで補われる
+    const known = [{ id: "old-call", type: "call" as const, size: null }];
+    const filled = withRequiredActions([{ type: "raise", size: 2.5 }], "rfi", "BTN", known);
+    expect(filled.find((a) => a.type === "call")?.id).toBe("old-call");
+    expect(filled.some((a) => a.type === "allin")).toBe(true);
+  });
+
+  it("必須アクションが欠けた入力はサーバー側の検証で拒否される", () => {
+    const base = {
+      gameType: "tournament" as const,
+      tableSize: 9 as const,
+      position: "BTN" as const,
+      scenario: "rfi" as const,
+      villainPosition: null,
+      callers: [],
+      stackBb: 20,
+      ante: false,
+      migrations: {},
+    };
+    expect(
+      checkSituationInput({ ...base, actions: [{ type: "raise", size: 2.5 }] }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      checkSituationInput({
+        ...base,
+        actions: [
+          { type: "call", size: null },
+          { type: "raise", size: 2.5 },
+          { type: "allin", size: null },
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("選べるアクション：BB の vs Limp だけ Check", () => {

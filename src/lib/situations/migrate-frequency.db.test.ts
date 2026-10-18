@@ -20,7 +20,7 @@ async function cells() {
 beforeAll(async () => {
   const [u] = await db
     .insert(schema.users)
-    .values({ username: `dbtest-${Date.now()}`, passwordHash: "x" })
+    .values({ username: `dbtest-${Date.now()}` })
     .returning();
   userId = u.id;
   const [s] = await db

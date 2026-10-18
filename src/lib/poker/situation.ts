@@ -28,7 +28,6 @@ export const POSITION_LABEL: Record<Position, string> = {
 
 export const SCENARIOS: readonly Scenario[] = [
   "rfi",
-  "limp",
   "vs_open",
   "vs_limp",
   "vs_3bet",
@@ -55,8 +54,7 @@ export function allowedActionTypes(
 ): ActionType[] {
   switch (scenario) {
     case "rfi":
-      return ["fold", "raise", "allin"];
-    case "limp":
+      // Call は「リンプ」に相当する（オープンリンプ。別の状況としては持たない）
       return ["fold", "call", "raise", "allin"];
     case "vs_open":
       return ["fold", "call", "raise", "allin"];
@@ -71,6 +69,19 @@ export function allowedActionTypes(
     case "vs_allin":
       return ["fold", "call"];
   }
+}
+
+/**
+ * 常に含まれるアクション（ON/OFF できない）。Fold と Raise は含めない（Raise はサイズを任意に追加する）。
+ * 許可されている Check / Call / All-in がそのまま該当する。
+ */
+export function requiredActionTypes(
+  scenario: Scenario,
+  position: Position,
+): ("check" | "call" | "allin")[] {
+  return allowedActionTypes(scenario, position).filter(
+    (t): t is "check" | "call" | "allin" => t === "check" || t === "call" || t === "allin",
+  );
 }
 
 /** コーラーをアクション順→facing 順に並べる（保存・一意判定用の正規形）。 */
@@ -126,7 +137,7 @@ export function validateSituation(input: SituationInput): ValidationResult {
   const hero = order.indexOf(input.position);
   if (hero < 0) errors.push("自分のポジションが人数に対して不正です");
 
-  const headsOnly = input.scenario === "rfi" || input.scenario === "limp";
+  const headsOnly = input.scenario === "rfi";
   if (headsOnly) {
     if (input.position === "BB") errors.push("BBではこの状況は作れません");
     if (input.villainPosition !== null) errors.push("相手ポジションは指定できません");

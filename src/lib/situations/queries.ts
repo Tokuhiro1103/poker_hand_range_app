@@ -95,7 +95,7 @@ export async function listSituations(
   }));
 
   // 人数 → 状況 → ポジション（アクション順）→ BB数 の順に並べる
-  const scenarioRank = ["rfi", "limp", "vs_open", "vs_limp", "vs_3bet", "vs_4bet", "vs_allin"];
+  const scenarioRank = ["rfi", "vs_open", "vs_limp", "vs_3bet", "vs_4bet", "vs_allin"];
   return items.sort((a, b) => {
     const pa = POSITIONS_BY_TABLE[a.tableSize].indexOf(a.position);
     const pb = POSITIONS_BY_TABLE[b.tableSize].indexOf(b.position);
